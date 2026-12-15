@@ -349,6 +349,7 @@ func (cdb *PgDB) getCertificateByID(ctx context.Context, id int64) (cert *JsonCe
 	return
 }
 
+// RenderSQL inlines formatted arguments in a query for display.
 func RenderSQL(query string, args ...any) string {
 	for i, arg := range args {
 		var s string
@@ -356,7 +357,7 @@ func RenderSQL(query string, args ...any) string {
 		case string:
 			s = fmt.Sprintf("'%s'", strings.ReplaceAll(v, "'", "''"))
 		case time.Time:
-			s = fmt.Sprintf("'%s'", v.Format(time.RFC3339))
+			s = "'" + string(appendPgTimestamp(nil, v)) + "'"
 		default:
 			s = fmt.Sprint(v)
 		}
