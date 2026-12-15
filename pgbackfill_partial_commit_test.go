@@ -36,14 +36,16 @@ func TestGapScanPartialFetchCommitsPrefixAndResumes(t *testing.T) {
 		if start != 1 || end != 3 {
 			t.Fatalf("partial fetch = %d..%d, want 1..3", start, end)
 		}
-		var wanted bool
-		for index := start; index < 2; index++ {
-			wanted = handle(ctx, time.Now(), ls.makeTileLogEntry(index, transport.entries[index], true)) || wanted
-			remaining.Add(-1)
-		}
-		return 2, wanted
+		wanted := handle(ctx, time.Now(), ls.makeTileLogEntry(start, transport.entries[start], true))
+		remaining.Add(-1)
+		return start + 1, wanted
 	}
-	if err := db.scanAndBackfillGapsMode(ctx, ls, partial, false, &cold, false, &pending); !errors.Is(err, errGapIncomplete) {
+	// Let the scan queue both gaps before backfill groups them for fetching.
+	ls.gapCh = make(chan gap, 2)
+	if err := db.selectStreamGapsMode(ctx, ls, &cold, false, &pending); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.backfillGapsWithFetcherMode(ctx, ls, partial, nil, false); !errors.Is(err, errGapIncomplete) {
 		t.Fatalf("partial scan error = %v, want %v", err, errGapIncomplete)
 	}
 	if partialCalls != 1 {

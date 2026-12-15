@@ -2,6 +2,7 @@ package certstream
 
 import (
 	"encoding/hex"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,16 @@ type LogEntry struct {
 	Seen        time.Time
 	flushAck    chan error // internal batch-worker barrier; never sent to callers
 	rawCert     []byte     // certificate DER or precertificate TBS bytes when parsing fails
+}
+
+func appendPgTimestamp(b []byte, t time.Time) []byte {
+	if year := t.Year(); year <= 0 {
+		// PostgreSQL uses 1 BC for astronomical year zero. Format the year
+		// separately to preserve leap days in the original date.
+		b = fmt.Appendf(b, "%04d", 1-year)
+		return t.AppendFormat(b, "-01-02T15:04:05Z07:00 BC")
+	}
+	return t.AppendFormat(b, time.RFC3339)
 }
 
 func (le *LogEntry) appendJSON(b []byte) []byte {
@@ -75,9 +86,9 @@ func (le *LogEntry) appendJSON(b []byte) []byte {
 		b = append(b, `,"sub_country":`...)
 		b = strconv.AppendQuote(b, strings.Join(cert.Subject.Country, ","))
 		b = append(b, `,"notbefore":"`...)
-		b = append(b, cert.NotBefore.UTC().Format(time.RFC3339)...)
+		b = appendPgTimestamp(b, cert.NotBefore.UTC())
 		b = append(b, `","notafter":"`...)
-		b = append(b, cert.NotAfter.UTC().Format(time.RFC3339)...)
+		b = appendPgTimestamp(b, cert.NotAfter.UTC())
 		b = append(b, `","commonname":`...)
 		b = strconv.AppendQuote(b, cert.GetCommonName())
 		b = append(b, `,"sha256_hex":"`...)
@@ -85,7 +96,7 @@ func (le *LogEntry) appendJSON(b []byte) []byte {
 		b = append(b, `","precert":`...)
 		b = strconv.AppendBool(b, cert.PreCert)
 		b = append(b, `,"seen":"`...)
-		b = append(b, cert.Seen.UTC().Format(time.RFC3339)...)
+		b = appendPgTimestamp(b, cert.Seen.UTC())
 		b = append(b, `","stream":`...)
 		b = strconv.AppendInt(b, int64(le.LogStream.Id), 10)
 		b = append(b, `,"logindex":`...)
